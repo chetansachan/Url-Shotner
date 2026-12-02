@@ -34,12 +34,22 @@ func Load() *Config {
 		flush = d
 	}
 
+	// Vercel assigns the listening port through PORT; LISTEN_ADDR keeps working
+	// for local runs and Docker.
 	listen := os.Getenv("LISTEN_ADDR")
+	if port := os.Getenv("PORT"); port != "" {
+		listen = ":" + port
+	}
 	if listen == "" {
 		listen = ":8080"
 	}
 
+	// REDIS_URL wins over REDIS_ADDR so a full connection string can be passed
+	// through from the deployment environment (Upstash and friends).
 	redisAddr := os.Getenv("REDIS_ADDR")
+	if url := os.Getenv("REDIS_URL"); url != "" {
+		redisAddr = url
+	}
 	if redisAddr == "" {
 		redisAddr = "localhost:6379"
 	}

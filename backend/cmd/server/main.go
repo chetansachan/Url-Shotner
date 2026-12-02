@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,6 +15,7 @@ import (
 
 	"url-shotner/internal/config"
 	"url-shotner/internal/handler"
+	"url-shotner/internal/migrations"
 	"url-shotner/internal/service"
 	"url-shotner/internal/store"
 	"url-shotner/internal/worker"
@@ -37,7 +39,17 @@ func main() {
 		log.Fatalf("migration failed: %v", err)
 	}
 
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
+	// A full rediss:// URL (Upstash and other managed Redis) carries its own TLS
+	// settings; parse it instead of treating it as a bare host:port.
+	redisOpts := &redis.Options{Addr: cfg.RedisAddr}
+	if strings.HasPrefix(cfg.RedisAddr, "redis://") || strings.HasPrefix(cfg.RedisAddr, "rediss://") {
+		if parsed, parseErr := redis.ParseURL(cfg.RedisAddr); parseErr == nil {
+			redisOpts = parsed
+		} else {
+			log.Printf("ignoring REDIS_URL parse failure: %v", parseErr)
+		}
+	}
+	rdb := redis.NewClient(redisOpts)
 	defer rdb.Close()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		log.Fatalf("unable to ping redis: %v", err)
@@ -79,10 +91,10 @@ func main() {
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	sql, err := os.ReadFile("migrations/001_init.sql")
+	var err error
 	if err != nil {
 		return err
 	}
-	_, err = pool.Exec(ctx, string(sql))
+	_, err = pool.Exec(ctx, migrations.SQL)
 	return err
 }
