@@ -1,0 +1,7 @@
+﻿urlshotner.exe
+*.exe
+.env
+.env.*
+.git
+Dockerfile
+.vercel

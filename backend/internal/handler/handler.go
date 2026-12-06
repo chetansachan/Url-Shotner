@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -83,8 +84,36 @@ func (h *Handler) shorten(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(map[string]string{
 		"short_code": code,
-		"short_url":  "http://" + r.Host + "/r/" + code,
+		"short_url":  publicScheme(r) + "://" + r.Host + "/r/" + code,
 	})
+}
+
+// publicScheme reports the scheme a client used, not the scheme this process
+// sees. Behind a TLS-terminating proxy the request arrives over plain HTTP, so
+// a hardcoded "http://" handed back links that every browser had to upgrade.
+func publicScheme(r *http.Request) string {
+	if proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); proto != "" {
+		if i := strings.IndexByte(proto, ','); i >= 0 {
+			proto = proto[:i]
+		}
+		switch strings.ToLower(strings.TrimSpace(proto)) {
+		case "https", "http":
+			return strings.ToLower(strings.TrimSpace(proto))
+		}
+	}
+	if r.TLS != nil {
+		return "https"
+	}
+	if host := r.Host; host != "" {
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		switch host {
+		case "localhost", "127.0.0.1", "::1", "[::1]":
+			return "http"
+		}
+	}
+	return "https"
 }
 
 func (h *Handler) redirect(w http.ResponseWriter, r *http.Request) {
