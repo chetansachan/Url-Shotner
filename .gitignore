@@ -9,3 +9,4 @@ urlshotner.exe
 backend/urlshotner.exe
 .commandcode/
 *.log
+/.commandcode/
